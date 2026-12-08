@@ -27,8 +27,8 @@ export default function Home() {
   };
 
   const detect = async () => {
-    if (!file) { setError('Pehle ek road image upload karein.'); return; }
-    if (!HF_URL) { setError('HF API URL set nahi hai. Vercel mein NEXT_PUBLIC_HF_API_URL set karein.'); return; }
+    if (!file) { setError('Please upload a road image first.'); return; }
+    if (!HF_URL) { setError('Backend API URL is not set. Please set NEXT_PUBLIC_HF_API_URL in Vercel.'); return; }
     setLoading(true); setError('');
     try {
       const fd = new FormData();
@@ -38,7 +38,7 @@ export default function Home() {
       const res = await fetch(`${HF_URL.replace(/\/$/, '')}/predict`, { method: 'POST', body: fd });
       if (!res.ok) throw new Error(`HF Space error: ${res.status}`);
       setResult(await res.json());
-    } catch (e: any) { setError(e.message || 'Detection fail ho gayi.'); }
+    } catch (e: any) { setError(e.message || 'Detection failed.'); }
     finally { setLoading(false); }
   };
 
@@ -51,14 +51,14 @@ export default function Home() {
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
         <section style={{ border: '1px solid #e5e7eb', borderRadius: 12, padding: 16 }}>
-          <h2>1 · Image upload karein</h2>
+          <h2>1 · Upload an image</h2>
           <input type="file" accept="image/*" onChange={e => onFile(e.target.files?.[0])} />
           {preview && <img src={preview} alt="preview" style={{ width: '100%', marginTop: 12, borderRadius: 8 }} />}
-          <h2 style={{ marginTop: 20 }}>2 · Model choose karein</h2>
+          <h2 style={{ marginTop: 20 }}>2 · Choose a model</h2>
           <label><input type="radio" checked={model === 'yolo11n'} onChange={() => setModel('yolo11n')} /> YOLO11n — Fast screening · 6.4 GFLOPs · mAP@0.5 45.14%</label><br />
           <label><input type="radio" checked={model === 'yolo11s'} onChange={() => setModel('yolo11s')} /> YOLO11s — Accurate verification · 21.4 GFLOPs · mAP@0.5 48.67%</label>
           <div style={{ marginTop: 12 }}>
-            <label>Confidence: {conf.toFixed(2)} (paper mein fixed 0.25 ki bajaye validation-calibrated threshold recommend kiya gaya hai)</label>
+            <label>Confidence: {conf.toFixed(2)} (the paper recommends a validation-calibrated threshold instead of a fixed 0.25)</label>
             <input type="range" min={0.05} max={0.85} step={0.01} value={conf} onChange={e => setConf(Number(e.target.value))} style={{ width: '100%' }} />
           </div>
           <button onClick={detect} disabled={loading} style={{ marginTop: 16, padding: '10px 18px', background: '#111827', color: '#fff', borderRadius: 8, border: 0, cursor: 'pointer' }}>
@@ -74,13 +74,13 @@ export default function Home() {
             <p>Model: {result.model} · Inference: {result.inference_ms.toFixed(1)} ms · Total detections: {result.detections.length}</p>
             <ul>{Object.entries(counts).map(([k, v]) => <li key={k}><b>{k}</b> — {CLASSES[k]?.label || k}: {v}</li>)}</ul>
             <ul>{result.detections.map((d, i) => <li key={i}>{d.class} — {(d.confidence * 100).toFixed(1)}%</li>)}</ul>
-          </>) : <p>Abhi tak koi result nahi. Image upload karke Detect dabayein.</p>}
+          </>) : <p>No result yet. Upload an image and click Detect.</p>}
         </section>
       </div>
 
       <section style={{ marginTop: 24, border: '1px solid #e5e7eb', borderRadius: 12, padding: 16 }}>
         <h2>Paper comparison — YOLO11n vs YOLO11s (RDD2022, 3 seeds)</h2>
-        <p>YOLO11s: mAP@0.5 <b>48.67% ± 0.74%</b> · YOLO11n: <b>45.14% ± 0.51%</b> (+3.53 pp gain) · YOLO11n 3.3× fewer FLOPs, 2.4–2.8× faster · D20 easiest, D10 / D40 hardest · Norway &amp; India mein sab se kam performance — local validation zaroori hai.</p>
+        <p>YOLO11s: mAP@0.5 <b>48.67% ± 0.74%</b> · YOLO11n: <b>45.14% ± 0.51%</b> (+3.53 pp gain) · YOLO11n 3.3× fewer FLOPs, 2.4–2.8× faster · D20 easiest, D10 / D40 hardest · Norway &amp; India had the lowest performance — local validation is recommended.</p>
         <p>Classes: D00 Longitudinal crack · D10 Transverse crack · D20 Alligator crack · D40 Pothole</p>
       </section>
     </main>
