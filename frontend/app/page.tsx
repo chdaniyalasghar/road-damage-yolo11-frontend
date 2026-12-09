@@ -27,14 +27,35 @@ export default function Home() {
   const [conf, setConf] = useState(0.25);
   const [result, setResult] = useState<{ image: string; detections: Detection[]; inference_ms: number; model: string } | null>(null);
   const [loading, setLoading] = useState(false);
+  const [converting, setConverting] = useState(false);
   const [error, setError] = useState('');
   const [dragOver, setDragOver] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const onFile = (f: File | undefined) => {
+  const isHeic = (f: File) => /heic|heif/i.test(f.type) || /\.hei[cf]$/i.test(f.name);
+
+  const onFile = async (f: File | undefined) => {
     if (!f) return;
-    setFile(f); setResult(null); setError('');
-    setPreview(URL.createObjectURL(f));
+    setResult(null); setError('');
+    let uploadFile = f;
+    if (isHeic(f)) {
+      // iPhone photos are HEIC: browsers cannot preview them and the
+      // backend cannot read them, so convert to JPEG in the browser first.
+      setConverting(true);
+      try {
+        const heic2any = (await import('heic2any')).default;
+        const out = await heic2any({ blob: f, toType: 'image/jpeg', quality: 0.9 });
+        const blob = Array.isArray(out) ? out[0] : out;
+        uploadFile = new File([blob], f.name.replace(/\.hei[cf]$/i, '.jpg'), { type: 'image/jpeg' });
+      } catch {
+        setError('This iPhone photo (HEIC) could not be converted. Please upload a JPG or PNG photo instead — or take a screenshot of the photo and upload that.');
+        setConverting(false);
+        return;
+      }
+      setConverting(false);
+    }
+    setFile(uploadFile);
+    setPreview(URL.createObjectURL(uploadFile));
   };
 
   const detect = async () => {
@@ -49,7 +70,12 @@ export default function Home() {
       const res = await fetch(`${HF_URL.replace(/\/$/, '')}/predict`, { method: 'POST', body: fd });
       if (!res.ok) throw new Error(`Backend error: ${res.status}. Please try again.`);
       setResult(await res.json());
-    } catch (e: any) { setError(e.message || 'Detection failed. Please try again.'); }
+    } catch (e: any) {
+      const msg = e?.message || '';
+      setError(msg.includes('Failed to fetch')
+        ? 'Could not reach the backend — it may be waking up (free plan). Please wait about a minute and press Detect again.'
+        : (msg || 'Detection failed. Please try again.'));
+    }
     finally { setLoading(false); }
   };
 
@@ -89,8 +115,8 @@ export default function Home() {
               style={{ border: `2px dashed ${dragOver ? '#2563eb' : '#cbd5e1'}`, borderRadius: 12, padding: 24, textAlign: 'center', cursor: 'pointer', background: dragOver ? '#eff6ff' : '#f8fafc' }}
             >
               <div style={{ fontSize: 28 }}>📷</div>
-              <p style={{ margin: '8px 0 4px', fontWeight: 600 }}>{file ? file.name : 'Click to browse, or drag & drop a road image here'}</p>
-              <p style={{ margin: 0, fontSize: 13, color: '#64748b' }}>JPG, PNG — cracks, alligator cracks or potholes work best</p>
+              <p style={{ margin: '8px 0 4px', fontWeight: 600 }}>{converting ? 'Converting iPhone photo…' : (file ? file.name : 'Click to browse, or drag & drop a road image here')}</p>
+              <p style={{ margin: 0, fontSize: 13, color: '#64748b' }}>JPG, PNG — iPhone (HEIC) photos are converted automatically</p>
               <input ref={inputRef} type="file" accept="image/*" hidden onChange={e => onFile(e.target.files?.[0])} />
             </div>
             {preview && (
@@ -122,8 +148,8 @@ export default function Home() {
               <p style={{ margin: '6px 0 0', fontSize: 13, color: '#64748b' }}>The paper recommends a validation-calibrated threshold instead of a fixed 0.25.</p>
             </div>
 
-            <button onClick={detect} disabled={loading || !file} style={{ marginTop: 20, width: '100%', padding: '13px 18px', background: loading || !file ? '#94a3b8' : '#2563eb', color: '#fff', borderRadius: 10, border: 0, cursor: loading || !file ? 'not-allowed' : 'pointer', fontSize: 16, fontWeight: 700 }}>
-              {loading ? 'Detecting… please wait' : 'Detect Damage'}
+            <button onClick={detect} disabled={loading || converting || !file} style={{ marginTop: 20, width: '100%', padding: '13px 18px', background: loading || converting || !file ? '#94a3b8' : '#2563eb', color: '#fff', borderRadius: 10, border: 0, cursor: loading || converting || !file ? 'not-allowed' : 'pointer', fontSize: 16, fontWeight: 700 }}>
+              {loading ? 'Detecting… please wait' : (converting ? 'Converting photo…' : 'Detect Damage')}
             </button>
             {loading && <p style={{ fontSize: 13, color: '#64748b', margin: '10px 0 0', textAlign: 'center' }}>First request can take up to a minute while the free backend wakes up.</p>}
             {error && <p style={{ color: '#dc2626', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 10, padding: '10px 12px', fontSize: 14 }}>{error}</p>}
